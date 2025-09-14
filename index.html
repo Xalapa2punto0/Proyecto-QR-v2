@@ -1,0 +1,239 @@
+<h1>Sistema de Generación y Verificación de Códigos QR</h1>
+<p>A continuación, te presento un diseño para una aplicación web que cumpla con tus requisitos:</p>
+<h2>Arquitectura del Sistema</h2>
+<h3>Backend (API REST)</h3>
+<ul>
+<li><strong>Node.js</strong> con <strong>Express</strong></li>
+<li><strong>Base de datos</strong>: MongoDB (para almacenar los códigos QR y sus estados)</li>
+<li><strong>Librería QR</strong>: <code>qrcode</code> para generación</li>
+<li><strong>Librería de escaneo</strong>: <code>qr-scanner</code> o similar para el lado del cliente</li>
+</ul>
+<h3>Frontend</h3>
+<ul>
+<li><strong>React.js</strong> o <strong>Vue.js</strong> para la interfaz de usuario</li>
+<li>Componentes:<ul>
+<li>Generador de QR</li>
+<li>Lector de QR</li>
+<li>Panel de resultados</li>
+</ul>
+</li>
+</ul>
+<h2>Estructura de la Base de Datos</h2>
+<pre class="language-javascript" tabindex="0"><code class="language-javascript"><span class="token comment">// Modelo QRCode</span>
+<span class="token punctuation">{</span>
+  <span class="token literal-property property">_id</span><span class="token operator">:</span> ObjectId<span class="token punctuation">,</span>
+  <span class="token literal-property property">text</span><span class="token operator">:</span> String<span class="token punctuation">,</span>       <span class="token comment">// Texto original</span>
+  <span class="token literal-property property">qrData</span><span class="token operator">:</span> String<span class="token punctuation">,</span>     <span class="token comment">// Datos codificados en QR</span>
+  <span class="token literal-property property">createdAt</span><span class="token operator">:</span> Date<span class="token punctuation">,</span>    <span class="token comment">// Fecha de creación</span>
+  <span class="token literal-property property">isScanned</span><span class="token operator">:</span> Boolean<span class="token punctuation">,</span> <span class="token comment">// Si ha sido escaneado</span>
+  <span class="token literal-property property">scannedAt</span><span class="token operator">:</span> Date<span class="token punctuation">,</span>    <span class="token comment">// Fecha de escaneo (si aplica)</span>
+  <span class="token literal-property property">scanCount</span><span class="token operator">:</span> Number   <span class="token comment">// Veces que ha sido escaneado</span>
+<span class="token punctuation">}</span>
+</code></pre>
+<h2>Implementación Básica del Backend (Node.js)</h2>
+<pre class="language-javascript" tabindex="0"><code class="language-javascript"><span class="token comment">// server.js</span>
+<span class="token keyword">const</span> express <span class="token operator">=</span> <span class="token function">require</span><span class="token punctuation">(</span><span class="token string">'express'</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+<span class="token keyword">const</span> QRCode <span class="token operator">=</span> <span class="token function">require</span><span class="token punctuation">(</span><span class="token string">'qrcode'</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+<span class="token keyword">const</span> mongoose <span class="token operator">=</span> <span class="token function">require</span><span class="token punctuation">(</span><span class="token string">'mongoose'</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+<span class="token keyword">const</span> cors <span class="token operator">=</span> <span class="token function">require</span><span class="token punctuation">(</span><span class="token string">'cors'</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+
+<span class="token keyword">const</span> app <span class="token operator">=</span> <span class="token function">express</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+app<span class="token punctuation">.</span><span class="token function">use</span><span class="token punctuation">(</span><span class="token function">cors</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+app<span class="token punctuation">.</span><span class="token function">use</span><span class="token punctuation">(</span>express<span class="token punctuation">.</span><span class="token function">json</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+
+<span class="token comment">// Conexión a MongoDB</span>
+mongoose<span class="token punctuation">.</span><span class="token function">connect</span><span class="token punctuation">(</span><span class="token string">'mongodb://localhost:27017/qrdb'</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+
+<span class="token comment">// Modelo QRCode</span>
+<span class="token keyword">const</span> QRCodeModel <span class="token operator">=</span> mongoose<span class="token punctuation">.</span><span class="token function">model</span><span class="token punctuation">(</span><span class="token string">'QRCode'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+  <span class="token literal-property property">text</span><span class="token operator">:</span> String<span class="token punctuation">,</span>
+  <span class="token literal-property property">qrData</span><span class="token operator">:</span> String<span class="token punctuation">,</span>
+  <span class="token literal-property property">createdAt</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token literal-property property">type</span><span class="token operator">:</span> Date<span class="token punctuation">,</span> <span class="token keyword">default</span><span class="token operator">:</span> Date<span class="token punctuation">.</span>now <span class="token punctuation">}</span><span class="token punctuation">,</span>
+  <span class="token literal-property property">isScanned</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token literal-property property">type</span><span class="token operator">:</span> Boolean<span class="token punctuation">,</span> <span class="token keyword">default</span><span class="token operator">:</span> <span class="token boolean">false</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+  <span class="token literal-property property">scannedAt</span><span class="token operator">:</span> Date<span class="token punctuation">,</span>
+  <span class="token literal-property property">scanCount</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token literal-property property">type</span><span class="token operator">:</span> Number<span class="token punctuation">,</span> <span class="token keyword">default</span><span class="token operator">:</span> <span class="token number">0</span> <span class="token punctuation">}</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+
+<span class="token comment">// Generar QR</span>
+app<span class="token punctuation">.</span><span class="token function">post</span><span class="token punctuation">(</span><span class="token string">'/api/generate'</span><span class="token punctuation">,</span> <span class="token keyword">async</span> <span class="token punctuation">(</span><span class="token parameter">req<span class="token punctuation">,</span> res</span><span class="token punctuation">)</span> <span class="token operator">=&gt;</span> <span class="token punctuation">{</span>
+  <span class="token keyword">const</span> <span class="token punctuation">{</span> text <span class="token punctuation">}</span> <span class="token operator">=</span> req<span class="token punctuation">.</span>body<span class="token punctuation">;</span>
+  
+  <span class="token keyword">try</span> <span class="token punctuation">{</span>
+    <span class="token keyword">const</span> qrData <span class="token operator">=</span> <span class="token keyword">await</span> QRCode<span class="token punctuation">.</span><span class="token function">toDataURL</span><span class="token punctuation">(</span>text<span class="token punctuation">)</span><span class="token punctuation">;</span>
+    <span class="token keyword">const</span> newQR <span class="token operator">=</span> <span class="token keyword">new</span> <span class="token class-name">QRCodeModel</span><span class="token punctuation">(</span><span class="token punctuation">{</span> text<span class="token punctuation">,</span> qrData <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+    <span class="token keyword">await</span> newQR<span class="token punctuation">.</span><span class="token function">save</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+    
+    res<span class="token punctuation">.</span><span class="token function">json</span><span class="token punctuation">(</span><span class="token punctuation">{</span> qrData<span class="token punctuation">,</span> <span class="token literal-property property">id</span><span class="token operator">:</span> newQR<span class="token punctuation">.</span>_id <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+  <span class="token punctuation">}</span> <span class="token keyword">catch</span> <span class="token punctuation">(</span>error<span class="token punctuation">)</span> <span class="token punctuation">{</span>
+    res<span class="token punctuation">.</span><span class="token function">status</span><span class="token punctuation">(</span><span class="token number">500</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">json</span><span class="token punctuation">(</span><span class="token punctuation">{</span> <span class="token literal-property property">error</span><span class="token operator">:</span> error<span class="token punctuation">.</span>message <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+  <span class="token punctuation">}</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+
+<span class="token comment">// Verificar QR</span>
+app<span class="token punctuation">.</span><span class="token function">post</span><span class="token punctuation">(</span><span class="token string">'/api/verify'</span><span class="token punctuation">,</span> <span class="token keyword">async</span> <span class="token punctuation">(</span><span class="token parameter">req<span class="token punctuation">,</span> res</span><span class="token punctuation">)</span> <span class="token operator">=&gt;</span> <span class="token punctuation">{</span>
+  <span class="token keyword">const</span> <span class="token punctuation">{</span> scannedData <span class="token punctuation">}</span> <span class="token operator">=</span> req<span class="token punctuation">.</span>body<span class="token punctuation">;</span>
+  
+  <span class="token keyword">try</span> <span class="token punctuation">{</span>
+    <span class="token keyword">const</span> qrCode <span class="token operator">=</span> <span class="token keyword">await</span> QRCodeModel<span class="token punctuation">.</span><span class="token function">findOne</span><span class="token punctuation">(</span><span class="token punctuation">{</span> <span class="token literal-property property">text</span><span class="token operator">:</span> scannedData <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+    
+    <span class="token keyword">if</span> <span class="token punctuation">(</span><span class="token operator">!</span>qrCode<span class="token punctuation">)</span> <span class="token punctuation">{</span>
+      <span class="token keyword">return</span> res<span class="token punctuation">.</span><span class="token function">json</span><span class="token punctuation">(</span><span class="token punctuation">{</span> <span class="token literal-property property">valid</span><span class="token operator">:</span> <span class="token boolean">false</span><span class="token punctuation">,</span> <span class="token literal-property property">message</span><span class="token operator">:</span> <span class="token string">"Código QR no reconocido"</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+    <span class="token punctuation">}</span>
+    
+    <span class="token comment">// Actualizar estado</span>
+    qrCode<span class="token punctuation">.</span>isScanned <span class="token operator">=</span> <span class="token boolean">true</span><span class="token punctuation">;</span>
+    qrCode<span class="token punctuation">.</span>scannedAt <span class="token operator">=</span> <span class="token keyword">new</span> <span class="token class-name">Date</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+    qrCode<span class="token punctuation">.</span>scanCount <span class="token operator">+=</span> <span class="token number">1</span><span class="token punctuation">;</span>
+    <span class="token keyword">await</span> qrCode<span class="token punctuation">.</span><span class="token function">save</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+    
+    res<span class="token punctuation">.</span><span class="token function">json</span><span class="token punctuation">(</span><span class="token punctuation">{</span> 
+      <span class="token literal-property property">valid</span><span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span>
+      <span class="token literal-property property">isScanned</span><span class="token operator">:</span> qrCode<span class="token punctuation">.</span>scanCount <span class="token operator">&gt;</span> <span class="token number">1</span><span class="token punctuation">,</span>
+      <span class="token literal-property property">scanCount</span><span class="token operator">:</span> qrCode<span class="token punctuation">.</span>scanCount<span class="token punctuation">,</span>
+      <span class="token literal-property property">createdAt</span><span class="token operator">:</span> qrCode<span class="token punctuation">.</span>createdAt
+    <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+  <span class="token punctuation">}</span> <span class="token keyword">catch</span> <span class="token punctuation">(</span>error<span class="token punctuation">)</span> <span class="token punctuation">{</span>
+    res<span class="token punctuation">.</span><span class="token function">status</span><span class="token punctuation">(</span><span class="token number">500</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">json</span><span class="token punctuation">(</span><span class="token punctuation">{</span> <span class="token literal-property property">error</span><span class="token operator">:</span> error<span class="token punctuation">.</span>message <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+  <span class="token punctuation">}</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+
+<span class="token comment">// Iniciar servidor</span>
+<span class="token keyword">const</span> <span class="token constant">PORT</span> <span class="token operator">=</span> <span class="token number">3000</span><span class="token punctuation">;</span>
+app<span class="token punctuation">.</span><span class="token function">listen</span><span class="token punctuation">(</span><span class="token constant">PORT</span><span class="token punctuation">,</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=&gt;</span> <span class="token punctuation">{</span>
+  console<span class="token punctuation">.</span><span class="token function">log</span><span class="token punctuation">(</span><span class="token template-string"><span class="token template-punctuation string">`</span><span class="token string">Servidor corriendo en http://localhost:</span><span class="token interpolation"><span class="token interpolation-punctuation punctuation">${</span><span class="token constant">PORT</span><span class="token interpolation-punctuation punctuation">}</span></span><span class="token template-punctuation string">`</span></span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+</code></pre>
+<h2>Implementación del Frontend (React)</h2>
+<pre class="language-jsx" tabindex="0"><code class="language-jsx">// App.js
+import React, { useState, useRef } from 'react';
+import './App.css';
+
+function App() {
+  const [text, setText] = useState('');
+  const [qrImage, setQrImage] = useState('');
+  const [scanResult, setScanResult] = useState(null);
+  const [scanning, setScanning] = useState(false);
+  const videoRef = useRef(null);
+  const scannerRef = useRef(null);
+
+  const generateQR = async () =&gt; {
+    const response = await fetch('http://localhost:3000/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    const data = await response.json();
+    setQrImage(data.qrData);
+  };
+
+  const startScanner = () =&gt; {
+    setScanning(true);
+    setScanResult(null);
+    
+    // Inicializar el escáner (usando una librería como qr-scanner)
+    // Ejemplo simplificado:
+    const scanner = new QrScanner(
+      videoRef.current,
+      result =&gt; {
+        verifyQR(result);
+        scanner.stop();
+        setScanning(false);
+      },
+      { highlightScanRegion: true }
+    );
+    scanner.start();
+    scannerRef.current = scanner;
+  };
+
+  const stopScanner = () =&gt; {
+    if (scannerRef.current) {
+      scannerRef.current.stop();
+      setScanning(false);
+    }
+  };
+
+  const verifyQR = async (scannedData) =&gt; {
+    const response = await fetch('http://localhost:3000/api/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scannedData })
+    });
+    const result = await response.json();
+    setScanResult(result);
+  };
+
+  return (
+    &lt;div className="app"&gt;
+      &lt;h1&gt;Sistema de Códigos QR&lt;/h1&gt;
+      
+      &lt;div className="section"&gt;
+        &lt;h2&gt;Generar QR&lt;/h2&gt;
+        &lt;input
+          type="text"
+          value={text}
+          onChange={(e) =&gt; setText(e.target.value)}
+          placeholder="Ingrese texto para QR"
+        /&gt;
+        &lt;button onClick={generateQR}&gt;Generar QR&lt;/button&gt;
+        {qrImage &amp;&amp; &lt;img src={qrImage} alt="Generated QR Code" /&gt;}
+      &lt;/div&gt;
+      
+      &lt;div className="section"&gt;
+        &lt;h2&gt;Escanear QR&lt;/h2&gt;
+        {!scanning ? (
+          &lt;button onClick={startScanner}&gt;Iniciar Escáner&lt;/button&gt;
+        ) : (
+          &lt;&gt;
+            &lt;button onClick={stopScanner}&gt;Detener Escáner&lt;/button&gt;
+            &lt;video ref={videoRef} style={{ width: '300px' }} /&gt;
+          &lt;/&gt;
+        )}
+        
+        {scanResult &amp;&amp; (
+          &lt;div className="result"&gt;
+            &lt;h3&gt;Resultado:&lt;/h3&gt;
+            {scanResult.valid ? (
+              &lt;&gt;
+                &lt;p&gt;Código válido&lt;/p&gt;
+                &lt;p&gt;Fecha de creación: {new Date(scanResult.createdAt).toLocaleString()}&lt;/p&gt;
+                &lt;p&gt;Escaneos: {scanResult.scanCount}&lt;/p&gt;
+                {scanResult.isScanned &amp;&amp; &lt;p className="warning"&gt;Este código ya fue escaneado antes&lt;/p&gt;}
+              &lt;/&gt;
+            ) : (
+              &lt;p className="error"&gt;{scanResult.message}&lt;/p&gt;
+            )}
+          &lt;/div&gt;
+        )}
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+}
+
+export default App;
+</code></pre>
+<h2>Características Adicionales Recomendadas</h2>
+<ol>
+<li><strong>Autenticación</strong>: Para restringir quién puede generar códigos QR</li>
+<li><strong>Dashboard</strong>: Para ver estadísticas de códigos generados y escaneados</li>
+<li><strong>Exportación</strong>: Posibilidad de exportar los códigos QR en diferentes formatos</li>
+<li><strong>Personalización</strong>: Opciones para personalizar colores y tamaños de QR</li>
+<li><strong>Búsqueda</strong>: Funcionalidad para buscar códigos QR existentes en la base de datos</li>
+</ol>
+<h2>Instalación y Configuración</h2>
+<ol>
+<li>Instalar dependencias del backend:</li>
+</ol>
+<pre class="language-bash" tabindex="0"><code class="language-bash">npm install express qrcode mongoose cors
+</code></pre>
+<ol start="2">
+<li>Instalar dependencias del frontend (React):</li>
+</ol>
+<pre class="language-bash" tabindex="0"><code class="language-bash">npx create-react-app qr-frontend
+cd qr-frontend
+npm install qr-scanner
+</code></pre>
+<ol start="3">
+<li>Asegurarse de tener MongoDB instalado y corriendo localmente.</li>
+</ol>
+<p>Este sistema proporciona una base sólida para tu aplicación de generación y verificación de códigos QR, con la capacidad de rastrear si un código ya ha sido escaneado anteriormente.</p>
+<div class="message-actions"><button class="message-action-btn copy-btn" aria-label="Copiar mensaje">Copiar</button><button class="message-action-btn copy-html-btn" aria-label="Copiar HTML del mensaje">Copiar HTML</button></div>

@@ -1,12 +1,241 @@
 <!DOCTYPE html>
 <html lang="es">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>QR Pages</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <title>Generador de Credenciales</title>
+
+  <!-- Firebase compat -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+  <!-- Librerías auxiliares -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f0f0;
+      text-align: center;
+      padding: 20px;
+    }
+    select, button {
+      margin: 10px;
+      padding: 8px 12px;
+      font-size: 16px;
+    }
+    #contenedor {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .card img {
+      border-radius: 10px;
+      display: block;
+      margin: 10px auto;
+      object-fit: contain;
+    }
+    #progressContainer {
+      margin-top: 20px;
+      width: 80%;
+      max-width: 500px;
+      height: 20px;
+      background: #ddd;
+      border-radius: 10px;
+      overflow: hidden;
+      display: none;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    #progressBar {
+      height: 100%;
+      width: 0%;
+      background: #4caf50;
+      transition: width 0.2s;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Generador de Credenciales</h1>
+  <select id="municipioSelect"></select>
+  <button id="descargarZip">Descargar ZIP del Municipio</button>
+  <button id="descargarTodo">Descargar Todas las Credenciales</button>
+
+  <div id="progressContainer"><div id="progressBar"></div></div>
+  <div id="contenedor"></div>
+
+  <script>
+    const firebaseConfig = {
+  apiKey: "AIzaSyD-A3y3lM1HuF39qkmFwmd-ghTj3iIV7_A",
+  authDomain: "proyecto-xi-asamblea-estatal.firebaseapp.com",
+  projectId: "proyecto-xi-asamblea-estatal",
+  storageBucket: "proyecto-xi-asamblea-estatal.firebasestorage.app",
+  messagingSenderId: "357293578039",
+  appId: "1:357293578039:web:19cfe783ed9fb938ee6cb2"
+};
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    const municipioSelect = document.getElementById("municipioSelect");
+    const contenedor = document.getElementById("contenedor");
+    const btnZip = document.getElementById("descargarZip");
+    const btnTodo = document.getElementById("descargarTodo");
+    const progressContainer = document.getElementById("progressContainer");
+    const progressBar = document.getElementById("progressBar");
+
+    let porcentajeQR = 0.58;
+    let posQR_X = 0.22;
+    let posQR_Y = 0.51;
+    let posNombre_X = 0.14;
+    let posNombre_Y = 0.31;
+    let posMunicipio_X = 0.2;
+    let posMunicipio_Y = 0.43;
+    let tamañoTextoBase = 60;
+    let municipioTamañoBaseFactor = 1;
+    const maxWidthNombrePct = 0.65;
+    const maxWidthMunicipioPct = 0.65;
+
+    let usuarios = [];
+    let plantillaImg = new Image();
+    plantillaImg.src = "Plantilla.jpg";
+
+    async function cargarUsuarios() {
+      const snapshot = await db.collection("usuarios").get();
+      usuarios = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const municipios = [...new Set(usuarios.map(u => (u.municipio || "").trim()).filter(Boolean))].sort();
+      municipioSelect.innerHTML = `<option value="">Selecciona un municipio</option>` +
+        municipios.map(m => `<option value="${m}">${m}</option>`).join("");
+    }
+
+    function ajustarFuenteParaTexto(ctx, texto, fontWeight, startingSizePx, maxWidthPx, fontFamily = "Arial") {
+      let size = startingSizePx;
+      ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
+      while (ctx.measureText(texto).width > maxWidthPx && size > 8) {
+        size -= 1;
+        ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
+      }
+      return size;
+    }
+
+    async function generarCanvasCredencial(u) {
+      await plantillaImg.decode();
+      const ancho = plantillaImg.width;
+      const alto = plantillaImg.height;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = ancho;
+      canvas.height = alto;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(plantillaImg, 0, 0, ancho, alto);
+
+      const qrSize = Math.round(ancho * porcentajeQR);
+      const qrCanvas = document.createElement("canvas");
+      new QRious({ element: qrCanvas, value: u.id || "", size: qrSize, level: 'H', background: 'white', foreground: 'black' });
+      const qrX = Math.min(Math.max(0, Math.round(ancho * posQR_X)), ancho - qrSize);
+      const qrY = Math.min(Math.max(0, Math.round(alto * posQR_Y)), alto - qrSize);
+      ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
+
+      // Nombre
+      const maxWidthNombrePx = ancho * maxWidthNombrePct;
+      const nombreTexto = (u.nombre || "").toString();
+      let nombreFontSize = ajustarFuenteParaTexto(ctx, nombreTexto, "bold", tamañoTextoBase, maxWidthNombrePx);
+      ctx.font = `bold ${nombreFontSize}px Arial`;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textBaseline = "top";
+      ctx.shadowColor = "rgba(0,0,0,0.8)";
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetX = 2;
+      ctx.shadowOffsetY = 2;
+      ctx.fillText(nombreTexto, Math.round(ancho * posNombre_X), Math.round(alto * posNombre_Y));
+      ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+
+      // Municipio
+      const maxWidthMunicipioPx = ancho * maxWidthMunicipioPct;
+      const municipioTexto = (u.municipio || "").toString();
+      let municipioFontSize = ajustarFuenteParaTexto(ctx, municipioTexto, "bold", Math.round(tamañoTextoBase*municipioTamañoBaseFactor), maxWidthMunicipioPx);
+      ctx.font = `bold ${municipioFontSize}px Arial`;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textBaseline = "top";
+      ctx.shadowColor = "rgba(0,0,0,0.8)";
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetX = 2;
+      ctx.shadowOffsetY = 2;
+      ctx.fillText(municipioTexto, Math.round(ancho * posMunicipio_X), Math.round(alto * posMunicipio_Y));
+      ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+
+      return canvas;
+    }
+
+    async function mostrarUsuarios(municipio) {
+      contenedor.innerHTML = "";
+      const filtrados = municipio ? usuarios.filter(u => (u.municipio || "").trim() === municipio.trim()) : usuarios;
+      if (!filtrados.length) return;
+      const tempCanvas = await generarCanvasCredencial(filtrados[0]);
+      const ratio = tempCanvas.width / tempCanvas.height;
+      const anchoPreview = 400;
+      const altoPreview = Math.round(anchoPreview / ratio);
+      for (const u of filtrados) {
+        const canvas = await generarCanvasCredencial(u);
+        const img = document.createElement("img");
+        img.src = canvas.toDataURL("image/png");
+        img.style.width = `${anchoPreview}px`;
+        img.style.height = `${altoPreview}px`;
+        img.alt = (u.nombre || u.id || "credencial");
+        const div = document.createElement("div");
+        div.className = "card";
+        div.appendChild(img);
+        contenedor.appendChild(div);
+      }
+    }
+
+    btnZip.addEventListener("click", async () => {
+      const municipio = municipioSelect.value;
+      if (!municipio) return alert("Selecciona un municipio.");
+      const zip = new JSZip();
+      const filtrados = usuarios.filter(u => (u.municipio || "").trim() === municipio.trim());
+      if (!filtrados.length) return alert("No hay usuarios para ese municipio.");
+      for (const u of filtrados) {
+        const canvas = await generarCanvasCredencial(u);
+        const data = canvas.toDataURL("image/png");
+        zip.file(`${u.id}.png`, data.split(",")[1], { base64: true });
+      }
+      const blob = await zip.generateAsync({ type: "blob" });
+      saveAs(blob, `${municipio}_credenciales.zip`);
+    });
+
+    // Descargar todas las credenciales con carpetas por municipio y barra de progreso
+    btnTodo.addEventListener("click", async () => {
+      if (!usuarios.length) return alert("No hay usuarios.");
+      progressContainer.style.display = "block";
+      progressBar.style.width = "0%";
+
+      const zip = new JSZip();
+      const municipios = [...new Set(usuarios.map(u => (u.municipio || "").trim()).filter(Boolean))];
+      const totalUsuarios = usuarios.length;
+      let procesados = 0;
+
+      for (const m of municipios) {
+        const folder = zip.folder(m);
+        const filtrados = usuarios.filter(u => (u.municipio || "").trim() === m);
+        for (const u of filtrados) {
+          const canvas = await generarCanvasCredencial(u);
+          const data = canvas.toDataURL("image/png");
+          folder.file(`${u.id}.png`, data.split(",")[1], { base64: true });
+          procesados++;
+          progressBar.style.width = `${Math.round((procesados / totalUsuarios) * 100)}%`;
+        }
+      }
+
+      const blob = await zip.generateAsync({ type: "blob" });
+      saveAs(blob, "Todas_las_credenciales.zip");
+      progressContainer.style.display = "none";
+    });
+
+    municipioSelect.addEventListener("change", e => mostrarUsuarios(e.target.value));
+    cargarUsuarios();
+  </script>
+</body>
 </html>
